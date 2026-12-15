@@ -20,7 +20,7 @@ const specialElite = Special_Elite({ subsets: ["latin"], variable: "--f-special"
 export const metadata: Metadata = {
   title: "TekQbe - Hack the Pattern",
   description:
-    "Write algorithms, compile pattern matrices, execute test cases, and claim your place on the live hacker leaderboard.",
+    "yoWrite algorithms, compile pattern matrices, execute test cases, and claim your place on the live hacker leaderboard.",
 };
 
 const fontVariables = [inter.variable, orbitron.variable, rajdhani.variable, firaCode.variable, specialElite.variable]
