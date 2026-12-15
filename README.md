@@ -74,3 +74,7 @@ Set the environment variables above on the host, then build and start:
 ```bash
 bun run build && bun start
 ```
+
+## Credits
+
+Built by **Adit Singh** and **Abhinav Tiwari**.
