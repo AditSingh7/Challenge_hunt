@@ -1,4 +1,4 @@
-import type { Challenge, Team, User } from "./types";
+import { isOptionalChallenge, type Challenge, type Team, type User } from "./types";
 
 type ScoringChallenge = Pick<Challenge, "id" | "points" | "patternPoints" | "codePoints" | "number">;
 
@@ -18,8 +18,8 @@ export function scoreProgress(
 }
 
 export function scoreTeam(team: Team, members: readonly Pick<User, "solved" | "patterns">[], challenges: readonly ScoringChallenge[]): number {
-  const optionalChallenges = challenges.filter((challenge) => challenge.number === 3 || challenge.number === 4);
-  const sharedChallenges = challenges.filter((challenge) => challenge.number !== 3 && challenge.number !== 4);
+  const optionalChallenges = challenges.filter((challenge) => isOptionalChallenge(challenge.number));
+  const sharedChallenges = challenges.filter((challenge) => !isOptionalChallenge(challenge.number));
   const optionalIds = new Set(optionalChallenges.map((challenge) => challenge.id));
 
   const sharedScore = scoreProgress(

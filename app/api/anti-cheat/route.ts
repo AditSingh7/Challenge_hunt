@@ -6,8 +6,9 @@ import { broadcastLeaderboard } from "@/lib/leaderboard";
 import { getChallengeWindow } from "@/lib/challenge-window";
 
 const MAX_ATTEMPTS = 2;
+const BANNED_MESSAGE = "Your account has been suspended for repeatedly leaving the challenge tab.";
 
-async function announceWarning(username: string, teamId: string | undefined, violations: number, banned: boolean) {
+async function announceWarning(username: string, teamId: string | null | undefined, violations: number, banned: boolean) {
   let teamName: string | null = null;
   if (teamId) {
     const team = await (await teamsCol()).findOne({ id: teamId }, { projection: { _id: 0, name: 1 } });
@@ -42,7 +43,7 @@ export async function POST() {
   }
 
   if (user.banned) {
-    return NextResponse.json({ banned: true, message: "You are Banned" }, { status: 403 });
+    return NextResponse.json({ banned: true, message: BANNED_MESSAGE }, { status: 403 });
   }
 
   const users = await usersCol();
@@ -72,7 +73,7 @@ export async function POST() {
 
     await announceWarning(fresh.username, fresh.teamId, violations, true);
     return NextResponse.json(
-      { banned: true, violations, message: "You are Banned" },
+      { banned: true, violations, message: BANNED_MESSAGE },
       { status: 403 }
     );
   }

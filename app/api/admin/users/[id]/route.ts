@@ -4,6 +4,7 @@ import { getSessionUserRecord } from "@/lib/auth";
 import { broadcast } from "@/lib/events";
 import { broadcastLeaderboard } from "@/lib/leaderboard";
 import { scoreTeam } from "@/lib/scoring";
+import { isOptionalChallenge } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -28,7 +29,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   if (action === "reset") {
     const user = await users.findOneAndUpdate(
       { id },
-      { $set: { score: 0, solved: [] } },
+      // Clears this player's own progress. Progress shared with their team stays with the team.
+      { $set: { score: 0, solved: [], patterns: [], simpleCodeAttempts: {} } },
       { returnDocument: "after", projection: { id: 1, username: 1 } }
     );
     if (!user) return NextResponse.json({ error: "User not found." }, { status: 404 });
@@ -118,7 +120,7 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
           .toArray();
         const personalChallengeIds = new Set(
           challengeDocs
-            .filter((challenge) => challenge.number === 3 || challenge.number === 4)
+            .filter((challenge) => isOptionalChallenge(challenge.number))
             .map((challenge) => challenge.id)
         );
         const updatedTeam = {

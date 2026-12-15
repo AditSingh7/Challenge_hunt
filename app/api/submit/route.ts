@@ -7,7 +7,7 @@ import { broadcast } from "@/lib/events";
 import { broadcastLeaderboard } from "@/lib/leaderboard";
 import { getChallengeWindow } from "@/lib/challenge-window";
 import { isPrintOnlySubmission, simpleCodeFeedback } from "@/lib/solution-policy";
-import { LANGUAGES, type Language, type Submission } from "@/lib/types";
+import { LANGUAGES, OPTIONAL_CHALLENGE_NUMBERS, isOptionalChallenge, type Language, type Submission } from "@/lib/types";
 
 const MAX_CODE_LENGTH = 50000;
 const MAX_STORED_SUBMISSIONS = 300;
@@ -49,11 +49,10 @@ export async function POST(req: NextRequest) {
   const fresh = await users.findOne({ id: user.id }, NO_ID);
   const team = fresh?.teamId ? await teams.findOne({ id: fresh.teamId }, NO_ID) : null;
 
-  if ((challenge.number === 3 || challenge.number === 4) && fresh?.optionalChallengeId !== challenge.id) {
+  const isPersonalOptional = isOptionalChallenge(challenge.number);
+  if (isPersonalOptional && fresh?.optionalChallengeId !== challenge.id) {
     return NextResponse.json({ error: "Choose this optional challenge before submitting a solution." }, { status: 403 });
   }
-
-  const isPersonalOptional = challenge.number === 3 || challenge.number === 4;
   const patternVerified =
     !!fresh &&
     ((fresh.patterns ?? []).includes(challenge.id) ||
@@ -160,7 +159,7 @@ export async function POST(req: NextRequest) {
       : Promise.resolve([] as string[]),
     users.findOne({ id: user.id }, { projection: { _id: 0, solved: 1 } }).then((record) => record?.solved ?? []),
     (await challengesCol())
-      .find({ number: { $in: [3, 4] } }, { projection: { _id: 0, id: 1 } })
+      .find({ number: { $in: [...OPTIONAL_CHALLENGE_NUMBERS] } }, { projection: { _id: 0, id: 1 } })
       .toArray(),
   ]);
   const personalOptionalIds = new Set(optionalChallenges.map((optionalChallenge) => optionalChallenge.id));

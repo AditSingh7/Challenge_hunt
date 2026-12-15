@@ -95,10 +95,10 @@ export default function SessionWatchdog() {
         if (!mounted) return;
 
         if (data.banned) {
-          toast(data.message ?? "You are Banned", "error");
+          toast(data.message ?? "Your account has been suspended.", "error");
           setBanStage(3);
         } else if (typeof data.leftAttempts === "number" && !data.ignored) {
-          toast(`Unusual Detection! Left attempts: ${data.leftAttempts}`, "error");
+          toast(`Leaving the challenge tab is not allowed. Warnings remaining: ${data.leftAttempts}`, "error");
         }
       } catch {
         // Offline — ignore and wait for the next tab-switch event.
@@ -196,7 +196,7 @@ export default function SessionWatchdog() {
         <div className="max-w-lg space-y-5">
           <i className="fa-solid fa-ban text-6xl text-rose-500" aria-hidden="true" />
           <h1 className="font-orbitron font-black text-4xl sm:text-6xl uppercase text-rose-500 drop-shadow-[0_0_18px_rgba(244,63,94,0.5)]">
-            You are Banned
+            Account Suspended
           </h1>
           <p className="font-rajdhani text-lg text-gray-300">
             Unusual activity detected. Your account has been suspended.

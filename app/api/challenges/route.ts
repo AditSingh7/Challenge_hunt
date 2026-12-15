@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { challengesCol, nowISO, teamsCol } from "@/lib/db";
+import { challengesCol, isDuplicateKey, nowISO } from "@/lib/db";
+import { getPlayerChallengeState } from "@/lib/player-challenges";
 import { getSessionUserRecord } from "@/lib/auth";
 import { starterTemplates } from "@/lib/templates";
 import { broadcast } from "@/lib/events";
@@ -23,33 +24,12 @@ export async function GET() {
     }
   }
 
-  const challenges = await challengesCol();
-  const [list, runtimes, team] = await Promise.all([
-    challenges.find({}, { projection: { _id: 0 } }).sort({ createdAt: 1, _id: 1 }).toArray(),
-    availableRuntimes(),
-    user.teamId
-      ? (await teamsCol()).findOne({ id: user.teamId }, { projection: { _id: 0, solved: 1, patterns: 1 } })
-      : Promise.resolve(null),
-  ]);
-
-  const visibleChallenges = user.role !== "admin" && user.optionalChallengeId
-    ? list.filter((challenge) => (challenge.number !== 3 && challenge.number !== 4) || challenge.id === user.optionalChallengeId)
-    : list;
-  const visibleIds = new Set(visibleChallenges.map((challenge) => challenge.id));
-  const personalOptionalIds = new Set(
-    user.role === "admin" ? [] : visibleChallenges.filter((challenge) => challenge.number === 3 || challenge.number === 4).map((challenge) => challenge.id)
-  );
-  const sharedSolved = team ? team.solved.filter((id) => visibleIds.has(id) && !personalOptionalIds.has(id)) : [];
-  const sharedPatterns = team?.patterns?.filter((id) => visibleIds.has(id) && !personalOptionalIds.has(id)) ?? [];
+  const [state, runtimes] = await Promise.all([getPlayerChallengeState(user), availableRuntimes()]);
 
   return NextResponse.json({
-    challenges: visibleChallenges,
-    solved: team
-      ? [...new Set([...sharedSolved, ...user.solved.filter((id) => personalOptionalIds.has(id))])]
-      : user.solved.filter((id) => visibleIds.has(id)),
-    patterns: team
-      ? [...new Set([...sharedPatterns, ...(user.patterns ?? []).filter((id) => personalOptionalIds.has(id))])]
-      : [...new Set([...(user.patterns ?? [])])].filter((id) => visibleIds.has(id)),
+    challenges: state.challenges,
+    solved: state.solved,
+    patterns: state.patterns,
     optionalChallengeId: user.optionalChallengeId ?? null,
     role: user.role,
     runtimes,
@@ -68,16 +48,10 @@ export async function POST(req: NextRequest) {
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
   const challenges = await challengesCol();
-  const latest = await challenges
-    .find({}, { projection: { number: 1 } })
-    .sort({ number: -1 })
-    .limit(1)
-    .next();
-  const nextNumber = typeof latest?.number === "number" ? latest.number + 1 : 1;
 
   const challenge: Challenge = {
     id: `c-${randomUUID()}`,
-    number: nextNumber,
+    number: 0,
     title: parsed.value.title,
     category: parsed.value.category,
     difficulty: parsed.value.difficulty,
@@ -90,7 +64,17 @@ export async function POST(req: NextRequest) {
     createdAt: nowISO(),
   };
 
-  await challenges.insertOne(challenge);
+  // Numbers are unique; if two challenges are created at once, the loser retries with the next one.
+  for (let attempt = 0; ; attempt += 1) {
+    const latest = await challenges.find({}, { projection: { number: 1 } }).sort({ number: -1 }).limit(1).next();
+    challenge.number = typeof latest?.number === "number" ? latest.number + 1 : 1;
+    try {
+      await challenges.insertOne({ ...challenge });
+      break;
+    } catch (error) {
+      if (!isDuplicateKey(error) || attempt >= 4) throw error;
+    }
+  }
 
   broadcast({ type: "challenges" });
   broadcast({ type: "stats" });

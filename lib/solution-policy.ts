@@ -93,13 +93,10 @@ export function isPrintOnlySubmission(language: Language, source: string): boole
 }
 
 export function simpleCodeFeedback(attempt: number): string {
-  if (attempt <= 1) return "Nice try buddy, but this won't work 😂";
-  if (attempt === 2) return "It wont work Bachhaaaa";
-
-  const relatableMessages = [
-    "We’ve all tried the shortcut 😅 Now let your logic do the work and try again.",
-    "The pattern won’t print itself into existence 😄 Give those loops a chance.",
-    "Plot twist: the judge is still waiting for the algorithm 😂 Build it step by step.",
+  const messages = [
+    "Submission rejected: printing the pattern directly is not allowed. Generate it with loops or other program logic.",
+    "Submission rejected again: hard-coded output does not count. Build the pattern programmatically.",
+    "Submission rejected: the judge needs an algorithm that produces the pattern, not the pattern itself.",
   ];
-  return relatableMessages[(attempt - 3) % relatableMessages.length];
+  return messages[Math.min(Math.max(attempt, 1), messages.length) - 1];
 }

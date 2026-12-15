@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUserRecord } from "@/lib/auth";
-import { challengesCol, teamsCol, toPublicUser } from "@/lib/db";
+import { toPublicUser } from "@/lib/db";
+import { getPlayerChallengeState } from "@/lib/player-challenges";
 import { getChallengeWindow } from "@/lib/challenge-window";
 import ChallengesView from "@/components/challenges-view";
 
@@ -65,42 +66,15 @@ export default async function ChallengesPage() {
     );
   }
 
-  const [challenges, team] = await Promise.all([
-    (await challengesCol())
-      .find({}, { projection: { _id: 0 } })
-      .sort({ createdAt: 1, _id: 1 })
-      .toArray(),
-    user.teamId
-      ? (await teamsCol()).findOne({ id: user.teamId }, { projection: { _id: 0, solved: 1, patterns: 1 } })
-      : Promise.resolve(null),
-  ]);
-  const visibleChallenges = user.optionalChallengeId
-    ? challenges.filter((challenge) => (challenge.number !== 3 && challenge.number !== 4) || challenge.id === user.optionalChallengeId)
-    : challenges;
-  const visibleIds = new Set(visibleChallenges.map((challenge) => challenge.id));
-  const personalOptionalIds = new Set(
-    visibleChallenges.filter((challenge) => challenge.number === 3 || challenge.number === 4).map((challenge) => challenge.id)
-  );
-  const initialSolved = team
-    ? [...new Set([
-        ...team.solved.filter((id) => visibleIds.has(id) && !personalOptionalIds.has(id)),
-        ...user.solved.filter((id) => personalOptionalIds.has(id)),
-      ])]
-    : user.solved.filter((id) => visibleIds.has(id));
-  const initialPatterns = team
-    ? [...new Set([
-        ...(team.patterns ?? []).filter((id) => visibleIds.has(id) && !personalOptionalIds.has(id)),
-        ...(user.patterns ?? []).filter((id) => personalOptionalIds.has(id)),
-      ])]
-    : [...new Set([...(user.patterns ?? [])])].filter((id) => visibleIds.has(id));
+  const { challenges, solved, patterns } = await getPlayerChallengeState(user);
 
   return (
     <main className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-8">
       <ChallengesView
         user={toPublicUser(user)}
-        initialChallenges={visibleChallenges}
-        initialSolved={initialSolved}
-        initialPatterns={initialPatterns}
+        initialChallenges={challenges}
+        initialSolved={solved}
+        initialPatterns={patterns}
         initialOptionalChallengeId={user.optionalChallengeId ?? null}
         endsAt={window.endsAt}
       />

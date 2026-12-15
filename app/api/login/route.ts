@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (user.banned && user.role !== "admin") {
-    return NextResponse.json({ error: "You are Banned. Contact the administrator to restore access." }, { status: 403 });
+    return NextResponse.json({ error: "This account has been suspended. Contact the administrator to restore access." }, { status: 403 });
   }
 
   user.lastSeenAt = nowISO();

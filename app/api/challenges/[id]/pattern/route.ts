@@ -5,6 +5,7 @@ import { firstDiffLine, normalizeOutput } from "@/lib/judge";
 import { broadcastLeaderboard } from "@/lib/leaderboard";
 import { broadcast } from "@/lib/events";
 import { getChallengeWindow } from "@/lib/challenge-window";
+import { isOptionalChallenge } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -45,11 +46,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     { projection: { _id: 0, solved: 1, patterns: 1, teamId: 1, optionalChallengeId: 1 } }
   );
   if (!fresh) return NextResponse.json({ error: "Account not found." }, { status: 401 });
-  if ((challenge.number === 3 || challenge.number === 4) && fresh.optionalChallengeId !== id) {
+  const isPersonalOptional = isOptionalChallenge(challenge.number);
+  if (isPersonalOptional && fresh.optionalChallengeId !== id) {
     return NextResponse.json({ error: "Choose this optional challenge before verifying its pattern." }, { status: 403 });
   }
-
-  const isPersonalOptional = challenge.number === 3 || challenge.number === 4;
   const teams = await teamsCol();
   const teamProgress = fresh.teamId
     ? await teams.findOne({ id: fresh.teamId }, { projection: { _id: 0, solved: 1, patterns: 1 } })
@@ -68,7 +68,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     });
   }
 
-  if (alreadyVerified) return NextResponse.json({ verified: true, earned: 0 });
+  // The target output is the Stage 1 answer; it is only revealed once the pattern is verified.
+  if (alreadyVerified) {
+    return NextResponse.json({ verified: true, earned: 0, sampleOutput: challenge.sampleOutput });
+  }
 
   // Optional challenge progress belongs to the choosing user; other challenges retain team-shared progress.
   const reward = challenge.patternPoints ?? 0;
@@ -87,7 +90,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       if (team) await teams.updateOne({ id: team.id }, { $inc: { score: reward } });
     }
   } else if (team) {
-    const awarded = await (await teamsCol()).updateOne(
+    const awarded = await teams.updateOne(
       { id: team.id, patterns: { $ne: id } },
       { $push: { patterns: id }, $inc: { score: reward } }
     );
@@ -118,5 +121,5 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     broadcast({ type: "challenges" });
   }
 
-  return NextResponse.json({ verified: true, earned });
+  return NextResponse.json({ verified: true, earned, sampleOutput: challenge.sampleOutput });
 }

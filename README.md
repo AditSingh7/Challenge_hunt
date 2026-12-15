@@ -1,44 +1,76 @@
-IN THIS REPO DOING THE MAIN THING 
+# TekQbe — Hack the Pattern
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+A real-time pattern-programming contest platform. Teams solve pattern challenges in two stages, earn points, and compete on a live leaderboard while administrators run the event from a dashboard.
 
-## Getting Started
+## How a challenge works
 
-First, run the  development server:
+1. **Stage 1 — Write the pattern.** Players read the problem statement and type the exact pattern it describes. A correct pattern earns the challenge's stage 1 points and unlocks the code editor.
+2. **Stage 2 — Write the code.** Players write a C or Java program that prints the pattern. The program runs in a hosted sandbox and must match the target output line for line (trailing whitespace is ignored). Submissions that print the pattern directly without any program logic are rejected.
+
+Progress and points are shared within a team (up to 2 players). Challenges 3 and 4 are an either/or pair: each player picks one, and progress on it is personal.
+
+## Features
+
+- Two-stage challenges with separate pattern and code points
+- Teams with a shared score and a live leaderboard (Server-Sent Events)
+- Event controls: homepage countdown, a timed challenge window, and leaderboard export to Excel
+- Anti-cheat: leaving the challenge tab counts as a warning; the third warning suspends the account (admins can pause this, clear warnings, or unban)
+- Admin dashboard to create, edit and delete challenges and manage players
+
+## Tech stack
+
+- [Next.js](https://nextjs.org) 16 (App Router) with React 19 and Tailwind CSS 4
+- [MongoDB](https://www.mongodb.com) (Atlas) for users, teams, challenges, sessions and submissions
+- [OnlineCompiler.io](https://onlinecompiler.io) for sandboxed code execution (GCC 15, OpenJDK 25)
+
+## Getting started
+
+Requirements: Node.js 20+ (or Bun) and a MongoDB database.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bun install          # or: npm install
+cp .env.example .env.local
+bun dev              # or: npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. The administrator account from `ADMIN_*` is created on first start.
 
-## Code execution (OnlineCompiler)
+## Environment variables
 
-Submissions run in OnlineCompiler's hosted sandbox. Set `ONLINECOMPILER_API_KEY` in the server environment (for local development, use `.env.local`). Keep the key server-side and out of source control.
+| Variable | Required | Description |
+|---|---|---|
+| `MONGODB_URI` | yes | MongoDB connection string |
+| `MONGODB_DB_NAME` | no | Database name (default `hack_the_pattern`) |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes, on first start | Bootstrap administrator account, created if it does not exist |
+| `ONLINECOMPILER_API_KEY` | yes, in production | API key for code execution. Keep it server-side; never prefix it with `NEXT_PUBLIC_` |
+| `LOCAL_CODE_EXECUTION` | no | Set to `true` in development to compile and run submissions on the local machine when no API key is set. **This is not a sandbox — never enable it in production.** |
 
-C submissions use GCC 15 and Java submissions use OpenJDK 25. The app compares output with the challenge target and awards points only for an exact match. For local development without an API key, set `LOCAL_CODE_EXECUTION=true`; this runs code on the local machine and is not a sandbox for untrusted submissions. For Railway, add `ONLINECOMPILER_API_KEY` under the service's Variables and redeploy.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Command | Description |
+|---|---|
+| `bun dev` | Start the development server |
+| `bun run build` | Create a production build |
+| `bun start` | Serve the production build |
+| `bun run lint` | Run ESLint |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project structure
 
-## Learn More
+```
+app/
+  (site)/        Pages: home, challenges, leaderboard, profile, rules, admin
+  api/           Route handlers: auth, challenges, submit, teams, settings, events, admin
+  login, register, logout
+components/      UI components (challenge workspace, admin panel, leaderboard, timers)
+lib/             Server logic: database, auth, judge, scoring, teams, events
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Deployment
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The app needs a long-running Node.js server: live updates use an in-memory event bus over Server-Sent Events, so all users must be served by the same instance. Platforms that run a persistent Node process (Railway, Render, Fly.io, a VPS) work as-is. On serverless platforms such as Vercel, everything except real-time leaderboard updates works; pages refresh on navigation instead.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set the environment variables above on the host, then build and start:
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+bun run build && bun start
+```

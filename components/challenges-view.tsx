@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   LANGUAGES,
   LANGUAGE_LABELS,
+  OPTIONAL_CHALLENGE_NUMBERS,
   challengeCode,
+  isOptionalChallenge,
   type Challenge,
   type JudgeResult,
   type Language,
@@ -114,7 +116,7 @@ export default function ChallengesView({
   const filtered = useMemo(
     () => {
       const available = optionalChallengeId
-        ? challenges.filter((challenge) => (challenge.number !== 3 && challenge.number !== 4) || challenge.id === optionalChallengeId)
+        ? challenges.filter((challenge) => !isOptionalChallenge(challenge.number) || challenge.id === optionalChallengeId)
         : challenges;
       return effectiveFilter === "all" ? available : available.filter((challenge) => challenge.category === effectiveFilter);
     },
@@ -375,7 +377,14 @@ export default function ChallengesView({
         return;
       }
       if (data.verified) {
-        setPatterns((prev) => (prev.includes(active.id) ? prev : [...prev, active.id]));
+        const verifiedId = active.id;
+        if (typeof data.sampleOutput === "string") {
+          const sampleOutput: string = data.sampleOutput;
+          setChallenges((prev) =>
+            prev.map((challenge) => (challenge.id === verifiedId ? { ...challenge, sampleOutput } : challenge))
+          );
+        }
+        setPatterns((prev) => (prev.includes(verifiedId) ? prev : [...prev, verifiedId]));
         setStep(2);
         pushLine("ok", "[✓] Stage 1 passed — your pattern matches the target matrix.");
         pushLine('info', '[System] Stage 2: write your code and click "Run & Verify" to solve the challenge.');
@@ -487,7 +496,7 @@ export default function ChallengesView({
         </div>
       ) : (
         <>
-        {isPlayer && !optionalChallengeId && challenges.some((challenge) => challenge.number === 3) && challenges.some((challenge) => challenge.number === 4) && (
+        {isPlayer && !optionalChallengeId && OPTIONAL_CHALLENGE_NUMBERS.every((number) => challenges.some((challenge) => challenge.number === number)) && (
           <div className="glass-panel rounded-xl border border-cyan-500/30 px-4 py-3 text-center font-rajdhani text-sm text-cyan-100">
             Challenges 1 and 2 are required. For the final challenge, choose <strong className="text-white">Challenge 3 OR Challenge 4</strong>. Your choice is permanent.
           </div>
@@ -500,7 +509,7 @@ export default function ChallengesView({
         <div className={`relative grid grid-cols-1 md:grid-cols-2 auto-rows-fr ${compact ? "gap-4" : "gap-6"}`}>
           {filtered.map((challenge) => {
             const isSolved = solved.includes(challenge.id);
-            const isOptional = challenge.number === 3 || challenge.number === 4;
+            const isOptional = isOptionalChallenge(challenge.number);
             const needsChoice = isPlayer && isOptional && !optionalChallengeId;
             return (
               <div
@@ -606,7 +615,7 @@ export default function ChallengesView({
               </div>
             );
           })}
-          {isPlayer && !optionalChallengeId && filtered.some((challenge) => challenge.number === 3) && filtered.some((challenge) => challenge.number === 4) && (
+          {isPlayer && !optionalChallengeId && OPTIONAL_CHALLENGE_NUMBERS.every((number) => filtered.some((challenge) => challenge.number === number)) && (
             <div
               aria-hidden="true"
               className="pointer-events-none hidden md:flex absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2 z-10 items-center justify-center rounded-full border-4 border-brand-deep bg-cyan-400 px-4 py-1 font-orbitron text-2xl font-black tracking-widest text-brand-deep shadow-[0_0_28px_rgba(34,211,238,0.65)]"

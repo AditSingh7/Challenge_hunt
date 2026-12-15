@@ -28,7 +28,7 @@ export interface User {
   bannedAt?: string;
   tabViolations?: number;
   simpleCodeAttempts?: Record<string, number>;
-  teamId?: string;
+  teamId?: string | null;
   patterns?: string[];
   optionalChallengeId?: string | null;
 }
@@ -58,6 +58,16 @@ export interface PublicUser {
 
 export function challengeCode(number: number): string {
   return String(number).padStart(3, "0");
+}
+
+/**
+ * Challenges 3 and 4 are an either/or pair: each player picks one, and progress on
+ * it is personal rather than shared with their team.
+ */
+export const OPTIONAL_CHALLENGE_NUMBERS: readonly number[] = [3, 4];
+
+export function isOptionalChallenge(number: number | undefined | null): boolean {
+  return typeof number === "number" && OPTIONAL_CHALLENGE_NUMBERS.includes(number);
 }
 
 export interface Challenge {

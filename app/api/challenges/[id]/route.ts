@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { challengesCol, submissionsCol, usersCol } from "@/lib/db";
+import { challengesCol, submissionsCol, teamsCol, usersCol } from "@/lib/db";
 import { getSessionUserRecord } from "@/lib/auth";
 import { starterTemplates } from "@/lib/templates";
 import { broadcast } from "@/lib/events";
@@ -82,29 +82,45 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
   const removed = await challenges.findOneAndDelete({ id }, { projection: { _id: 0 } });
   if (!removed) return NextResponse.json({ error: "Challenge not found." }, { status: 404 });
 
+  // Take back exactly what each player earned: stage 1 points for a verified
+  // pattern, stage 2 points for a solve.
+  const patternReward = removed.patternPoints ?? 0;
+  const codeReward = removed.codePoints ?? removed.points;
+  const solvedList = { $ifNull: ["$solved", []] };
+  const patternList = { $ifNull: ["$patterns", []] };
+
   await (await usersCol()).updateMany(
     { $or: [{ solved: id }, { patterns: id }] },
     [
       {
         $set: {
-          solved: {
-            $filter: {
-              input: { $ifNull: ["$solved", []] },
-              as: "solvedId",
-              cond: { $ne: ["$$solvedId", id] },
-            },
+          score: {
+            $max: [
+              0,
+              {
+                $subtract: [
+                  { $ifNull: ["$score", 0] },
+                  {
+                    $add: [
+                      { $cond: [{ $in: [id, solvedList] }, codeReward, 0] },
+                      { $cond: [{ $in: [id, patternList] }, patternReward, 0] },
+                    ],
+                  },
+                ],
+              },
+            ],
           },
-          patterns: {
-            $filter: {
-              input: { $ifNull: ["$patterns", []] },
-              as: "patternId",
-              cond: { $ne: ["$$patternId", id] },
-            },
-          },
-          score: { $max: [0, { $subtract: [{ $ifNull: ["$score", 0] }, removed.points] }] },
+          solved: { $filter: { input: solvedList, as: "solvedId", cond: { $ne: ["$$solvedId", id] } } },
+          patterns: { $filter: { input: patternList, as: "patternId", cond: { $ne: ["$$patternId", id] } } },
         },
       },
     ]
+  );
+  await (await usersCol()).updateMany({ optionalChallengeId: id }, { $set: { optionalChallengeId: null } });
+  // Team scores are recomputed from progress when the leaderboard is read.
+  await (await teamsCol()).updateMany(
+    { $or: [{ solved: id }, { patterns: id }] },
+    { $pull: { solved: id, patterns: id } }
   );
 
   await (await submissionsCol()).deleteMany({ challengeId: id });

@@ -79,8 +79,9 @@ export async function createTeam(
   };
   team.score = await calculateTeamScore(team, [user]);
 
+  const teams = await teamsCol();
   try {
-    await (await teamsCol()).insertOne(team);
+    await teams.insertOne({ ...team });
   } catch (error) {
     if (isDuplicateKey(error)) {
       return { error: "A team with that name or slug already exists.", status: 409 };
@@ -88,7 +89,12 @@ export async function createTeam(
     throw error;
   }
 
-  await (await usersCol()).updateOne({ id: user.id }, { $set: { teamId: team.id } });
+  // Claim the user only if they are still teamless, so concurrent requests cannot create two teams.
+  const claimed = await (await usersCol()).updateOne({ id: user.id, teamId: null }, { $set: { teamId: team.id } });
+  if (claimed.matchedCount === 0) {
+    await teams.deleteOne({ id: team.id });
+    return { error: "You are already registered in a team.", status: 409 };
+  }
 
   return { value: team };
 }
@@ -118,18 +124,28 @@ export async function addTeamMember(
   if (member.id === leader.id) return { error: "You are already in this team.", status: 409 };
   if (member.teamId) return { error: `${member.username} is already registered in a team.`, status: 409 };
 
-  const solved = [...new Set([...team.solved, ...member.solved])];
-  const patterns = [...new Set([...(team.patterns ?? []), ...(member.patterns ?? [])])];
-  const memberIds = [...team.memberIds, member.id];
-  const updatedTeam = { ...team, solved, patterns, memberIds };
-  const existingMembers = await getTeamMembers(team);
-  const score = await calculateTeamScore(updatedTeam, [...existingMembers, member]);
+  // Claim the player first so they cannot be added to two teams at once.
+  const claimed = await users.updateOne({ id: member.id, teamId: null }, { $set: { teamId: team.id } });
+  if (claimed.matchedCount === 0) {
+    return { error: `${member.username} is already registered in a team.`, status: 409 };
+  }
 
-  await teams.updateOne(
-    { id: team.id },
-    { $set: { solved, patterns, score, memberIds } }
+  // Add them only while the team still has room; otherwise release the claim.
+  const added = await teams.findOneAndUpdate(
+    { id: team.id, [`memberIds.${MAX_TEAM_SIZE - 1}`]: { $exists: false }, memberIds: { $ne: member.id } },
+    {
+      $push: { memberIds: member.id },
+      $addToSet: { solved: { $each: member.solved }, patterns: { $each: member.patterns ?? [] } },
+    },
+    { returnDocument: "after", projection: { _id: 0 } }
   );
-  await users.updateOne({ id: member.id }, { $set: { teamId: team.id } });
+  if (!added) {
+    await users.updateOne({ id: member.id, teamId: team.id }, { $set: { teamId: null } });
+    return { error: `Team is full — maximum ${MAX_TEAM_SIZE} players.`, status: 409 };
+  }
 
-  return { value: { team: { ...team, solved, score, memberIds }, member } };
+  const score = await calculateTeamScore(added, await getTeamMembers(added));
+  await teams.updateOne({ id: team.id }, { $set: { score } });
+
+  return { value: { team: { ...added, score }, member: { ...member, teamId: team.id } } };
 }

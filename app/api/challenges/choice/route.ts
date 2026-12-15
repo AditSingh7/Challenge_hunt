@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { challengesCol, NO_ID, usersCol } from "@/lib/db";
 import { getSessionUserRecord } from "@/lib/auth";
 import { getChallengeWindow } from "@/lib/challenge-window";
+import { OPTIONAL_CHALLENGE_NUMBERS, isOptionalChallenge } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
   const user = await getSessionUserRecord();
@@ -13,8 +14,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const challengeId = typeof body?.challengeId === "string" ? body.challengeId : "";
   const challenge = await (await challengesCol()).findOne({ id: challengeId }, { projection: { _id: 0, id: 1, number: 1 } });
-  if (!challenge || (challenge.number !== 3 && challenge.number !== 4)) {
-    return NextResponse.json({ error: "Choose challenge 3 or challenge 4." }, { status: 400 });
+  if (!challenge || !isOptionalChallenge(challenge.number)) {
+    return NextResponse.json({ error: `Choose one of the optional challenges (${OPTIONAL_CHALLENGE_NUMBERS.join(" or ")}).` }, { status: 400 });
   }
 
   const users = await usersCol();
